@@ -1,0 +1,295 @@
+{
+  "info": {
+    "name": "WrenchFlow API",
+    "_postman_id": "wrenchflow-api",
+    "description": "Full WrenchFlow backend test suite",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base", "value": "http://localhost:3001" },
+    { "key": "jwt",  "value": "" },
+    { "key": "customer_id", "value": "" },
+    { "key": "vehicle_id",  "value": "" },
+    { "key": "wo_id",       "value": "" },
+    { "key": "invoice_id",  "value": "" },
+    { "key": "ro_id",       "value": "" },
+    { "key": "ro_token",      "value": "" },
+    { "key": "invoice_total", "value": "0" }
+  ],
+  "item": [
+    {
+      "name": "Health Check",
+      "request": { "method": "GET", "url": "{{base}}/health" },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 200', () => pm.response.to.have.status(200));",
+        "pm.test('status ok', () => pm.expect(pm.response.json().status).to.eql('ok'));"
+      ]}}]
+    },
+    {
+      "name": "Lead Capture",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/leads",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"email\":\"postman@garage.com\",\"name\":\"Postman Test\",\"phone\":\"555-9999\",\"business_name\":\"Postman Garage\",\"work_type\":\"mobile\",\"ab_variant\":\"A\"}" }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 201 or 200', () => pm.expect(pm.response.code).to.be.oneOf([200,201]));"
+      ]}}]
+    },
+    {
+      "name": "Signup",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/auth/signup",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"email\":\"postman@shop.com\",\"business_name\":\"Postman Shop\",\"work_type\":\"mobile\"}" }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 200/201', () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+        "const j = pm.response.json(); pm.collectionVariables.set('magic_token', j.dev_token);"
+      ]}}]
+    },
+    {
+      "name": "Verify Magic Link → JWT",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/auth/verify-magic",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"token\":\"{{magic_token}}\"}" }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 200', () => pm.response.to.have.status(200));",
+        "const j = pm.response.json();",
+        "pm.test('has token', () => pm.expect(j.token).to.be.a('string'));",
+        "pm.collectionVariables.set('jwt', j.token);"
+      ]}}]
+    },
+    {
+      "name": "Get Current User",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/auth/me",
+        "header": [{ "key": "Authorization", "value": "Bearer {{jwt}}" }]
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 200', () => pm.response.to.have.status(200));",
+        "pm.test('has email', () => pm.expect(pm.response.json().email).to.be.a('string'));"
+      ]}}]
+    },
+    {
+      "name": "Create Customer",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/customers",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{jwt}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{\"first_name\":\"John\",\"last_name\":\"Doe\",\"email\":\"john@test.com\",\"phone\":\"555-0101\"}" }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 201', () => pm.response.to.have.status(201));",
+        "pm.collectionVariables.set('customer_id', pm.response.json().id);"
+      ]}}]
+    },
+    {
+      "name": "Add Vehicle",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/customers/{{customer_id}}/vehicles",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{jwt}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{\"year\":2022,\"make\":\"Toyota\",\"model\":\"Camry\",\"license_plate\":\"XYZ789\",\"mileage\":35000}" }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 201', () => pm.response.to.have.status(201));",
+        "pm.collectionVariables.set('vehicle_id', pm.response.json().id);"
+      ]}}]
+    },
+    {
+      "name": "Create Work Order",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/work-orders",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{jwt}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{\"customer_id\":\"{{customer_id}}\",\"vehicle_id\":\"{{vehicle_id}}\",\"title\":\"Oil Change\",\"customer_concern\":\"Due for service\",\"scheduled_at\":\"2026-04-20T10:00:00Z\"}" }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 201', () => pm.response.to.have.status(201));",
+        "const j = pm.response.json();",
+        "pm.test('status is scheduled', () => pm.expect(j.status).to.eql('scheduled'));",
+        "pm.collectionVariables.set('wo_id', j.id);"
+      ]}}]
+    },
+    {
+      "name": "Add Line Item to Work Order",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/work-orders/{{wo_id}}/items",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{jwt}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{\"type\":\"labor\",\"description\":\"Oil change service\",\"quantity\":1,\"unit_price\":89.99}" }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 201', () => pm.response.to.have.status(201));"
+      ]}}]
+    },
+    {
+      "name": "Update Work Order Status",
+      "request": {
+        "method": "PATCH",
+        "url": "{{base}}/work-orders/{{wo_id}}/status",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{jwt}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{\"status\":\"in_progress\"}" }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 200', () => pm.response.to.have.status(200));",
+        "pm.test('status updated', () => pm.expect(pm.response.json().status).to.eql('in_progress'));"
+      ]}}]
+    },
+    {
+      "name": "Create Invoice",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/invoices",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{jwt}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{\"type\":\"invoice\",\"customer_id\":\"{{customer_id}}\",\"work_order_id\":\"{{wo_id}}\",\"items\":[{\"description\":\"Oil Change\",\"quantity\":1,\"unit_price\":89.99}],\"tax_rate\":8.5,\"due_date\":\"2026-05-17\"}" }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 201', () => pm.response.to.have.status(201));",
+        "const j = pm.response.json();",
+        "pm.test('has invoice number', () => pm.expect(j.number).to.include('INV'));",
+        "pm.test('has total', () => pm.expect(j.total).to.be.above(0));",
+        "pm.collectionVariables.set('invoice_id', j.id);",
+        "pm.collectionVariables.set('invoice_total', j.total);"
+      ]}}]
+    },
+    {
+      "name": "Send Invoice",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/invoices/{{invoice_id}}/send",
+        "header": [{ "key": "Authorization", "value": "Bearer {{jwt}}" }]
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 200', () => pm.response.to.have.status(200));",
+        "pm.test('has pay_url', () => pm.expect(pm.response.json().pay_url).to.be.a('string'));"
+      ]}}]
+    },
+    {
+      "name": "Record Payment",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/invoices/{{invoice_id}}/record-payment",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{jwt}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{\"amount\":{{invoice_total}},\"method\":\"card\"}" }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 200', () => pm.response.to.have.status(200));",
+        "pm.test('status is paid', () => pm.expect(pm.response.json().status).to.eql('paid'));"
+      ]}}]
+    },
+    {
+      "name": "Create Repair Order",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/repair-orders",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{jwt}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{\"customer_name\":\"John Doe\",\"customer_phone\":\"555-0101\",\"vehicle_year\":2022,\"vehicle_make\":\"Toyota\",\"vehicle_model\":\"Camry\",\"repair_description\":\"Brake pad replacement\",\"amount\":350}" }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 201', () => pm.response.to.have.status(201));",
+        "const j = pm.response.json();",
+        "pm.test('has RO number', () => pm.expect(j.number).to.include('RO-'));",
+        "pm.test('status is pending', () => pm.expect(j.status).to.eql('pending'));",
+        "pm.collectionVariables.set('ro_id', j.id);",
+        "pm.collectionVariables.set('ro_token', j.signing_token);"
+      ]}}]
+    },
+    {
+      "name": "Send Repair Order (get signing link)",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/repair-orders/{{ro_id}}/send",
+        "header": [{ "key": "Authorization", "value": "Bearer {{jwt}}" }]
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 200', () => pm.response.to.have.status(200));",
+        "pm.test('has sign_url', () => pm.expect(pm.response.json().sign_url).to.be.a('string'));"
+      ]}}]
+    },
+    {
+      "name": "Customer Signs Repair Order (public)",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/repair-orders/sign/{{ro_token}}",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"signature_data\":\"data:image/png;base64,abc123\"}" }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 200', () => pm.response.to.have.status(200));",
+        "pm.test('status is signed', () => pm.expect(pm.response.json().status).to.eql('signed'));"
+      ]}}]
+    },
+    {
+      "name": "Schedule Appointment",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/appointments",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{jwt}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{\"customer_id\":\"{{customer_id}}\",\"vehicle_id\":\"{{vehicle_id}}\",\"title\":\"Tire Rotation\",\"scheduled_at\":\"2026-04-25T09:00:00Z\",\"duration_minutes\":30}" }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 201', () => pm.response.to.have.status(201));",
+        "pm.test('status scheduled', () => pm.expect(pm.response.json().status).to.eql('scheduled'));"
+      ]}}]
+    },
+    {
+      "name": "Dashboard Report",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/reports/dashboard",
+        "header": [{ "key": "Authorization", "value": "Bearer {{jwt}}" }]
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 200', () => pm.response.to.have.status(200));",
+        "pm.test('has mtd_revenue', () => pm.expect(pm.response.json()).to.have.property('mtd_revenue'));"
+      ]}}]
+    },
+    {
+      "name": "Admin Stats",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/admin/stats",
+        "header": [{ "key": "Authorization", "value": "Bearer {{jwt}}" }]
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 200', () => pm.response.to.have.status(200));",
+        "pm.test('has shop stats', () => pm.expect(pm.response.json()).to.have.property('shop'));"
+      ]}}]
+    }
+  ]
+}
