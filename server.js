@@ -68,6 +68,10 @@ const app  = express();
 const PORT = process.env.PORT || 3001;
 
 // ─── Middleware ───────────────────────────────────────────────────────────────
+if (!process.env.CORS_ORIGIN && process.env.NODE_ENV === 'production') {
+  throw new Error('CORS_ORIGIN environment variable is required in production');
+}
+
 app.use(cors({
   origin: process.env.CORS_ORIGIN || '*',
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
@@ -110,9 +114,11 @@ app.use((req, res) => {
 
 // ─── Global error handler ─────────────────────────────────────────────────────
 app.use((err, req, res, next) => {
-  console.error('[Error]', err.message);
-  if (process.env.NODE_ENV === 'development') console.error(err.stack);
-  res.status(err.status || 500).json({ error: err.message || 'Internal server error' });
+  console.error('[Error]', err.message, err.stack);
+  const isDev = process.env.NODE_ENV !== 'production';
+  res.status(err.status || 500).json({
+    error: isDev ? (err.message || 'Internal server error') : 'Internal server error',
+  });
 });
 
 // ─── Start ────────────────────────────────────────────────────────────────────

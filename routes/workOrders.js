@@ -234,6 +234,12 @@ router.post('/:id/items', (req, res) => {
   if (!['part', 'labor', 'fee', 'sublet'].includes(type)) {
     return res.status(400).json({ error: 'type must be: part | labor | fee | sublet' });
   }
+  if (quantity !== undefined && Number(quantity) <= 0) {
+    return res.status(400).json({ error: 'quantity must be greater than 0' });
+  }
+  if (unit_price !== undefined && Number(unit_price) < 0) {
+    return res.status(400).json({ error: 'unit_price cannot be negative' });
+  }
 
   const result = db.prepare(`
     INSERT INTO work_order_items (work_order_id, type, description, quantity, unit_price, cost, taxable)
@@ -250,14 +256,19 @@ router.put('/:id/items/:iid', (req, res) => {
   if (!item) return res.status(404).json({ error: 'Line item not found' });
 
   const { type, description, quantity, unit_price, cost, taxable } = req.body;
+  const newQty   = quantity   !== undefined ? Number(quantity)   : item.quantity;
+  const newPrice = unit_price !== undefined ? Number(unit_price) : item.unit_price;
+  if (newQty <= 0)  return res.status(400).json({ error: 'quantity must be greater than 0' });
+  if (newPrice < 0) return res.status(400).json({ error: 'unit_price cannot be negative' });
+
   db.prepare(`
     UPDATE work_order_items SET type=?, description=?, quantity=?, unit_price=?, cost=?, taxable=?
     WHERE id=?
   `).run(
     type        ?? item.type,
     description ?? item.description,
-    quantity    ?? item.quantity,
-    unit_price  ?? item.unit_price,
+    newQty,
+    newPrice,
     cost        ?? item.cost,
     taxable     !== undefined ? (taxable ? 1 : 0) : item.taxable,
     item.id,

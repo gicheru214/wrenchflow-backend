@@ -220,25 +220,33 @@ router.post('/:id/send', (req, res) => {
 
 // ─── Record payment ───────────────────────────────────────────────────────────
 router.post('/:id/record-payment', (req, res) => {
-  const invoice = getInvoice(req.params.id, req.shop_id);
-  if (!invoice) return res.status(404).json({ error: 'Invoice not found' });
+  // Verify the invoice exists and belongs to this shop before opening the transaction
+  const check = getInvoice(req.params.id, req.shop_id);
+  if (!check) return res.status(404).json({ error: 'Invoice not found' });
 
   const { amount, method = 'cash' } = req.body;
   if (!amount || amount <= 0) return res.status(400).json({ error: 'amount must be positive' });
 
-  const newPaid  = +(invoice.amount_paid + amount).toFixed(2);
-  const isPaid   = newPaid >= invoice.total;
-  const newStatus = isPaid ? 'paid' : invoice.status;
+  // Re-read amount_paid inside a transaction so concurrent requests can't
+  // both read the same stale value and double-count the payment.
+  const updatedInvoice = db.transaction(() => {
+    const invoice = db.prepare('SELECT * FROM invoices WHERE id = ? AND shop_id = ?').get(req.params.id, req.shop_id);
+    const newPaid   = +(invoice.amount_paid + amount).toFixed(2);
+    const isPaid    = newPaid >= invoice.total;
+    const newStatus = isPaid ? 'paid' : invoice.status;
 
-  db.prepare(`
-    UPDATE invoices SET amount_paid=?, status=?, paid_at=CASE WHEN ? THEN datetime('now') ELSE paid_at END
-    WHERE id=?
-  `).run(newPaid, newStatus, isPaid ? 1 : 0, invoice.id);
+    db.prepare(`
+      UPDATE invoices SET amount_paid=?, status=?, paid_at=CASE WHEN ? THEN datetime('now') ELSE paid_at END
+      WHERE id=?
+    `).run(newPaid, newStatus, isPaid ? 1 : 0, invoice.id);
 
-  log(req.shop_id, req.user.user_id, 'payment_recorded', 'invoice', invoice.id,
-    { amount, method, fully_paid: isPaid }, req.ip);
+    return { id: invoice.id, isPaid };
+  })();
 
-  res.json(db.prepare('SELECT * FROM invoices WHERE id = ?').get(invoice.id));
+  log(req.shop_id, req.user.user_id, 'payment_recorded', 'invoice', updatedInvoice.id,
+    { amount, method, fully_paid: updatedInvoice.isPaid }, req.ip);
+
+  res.json(db.prepare('SELECT * FROM invoices WHERE id = ?').get(updatedInvoice.id));
 });
 
 // ─── Digital signature ────────────────────────────────────────────────────────
@@ -300,6 +308,8 @@ router.post('/:id/items', (req, res) => {
 
   const { description, quantity = 1, unit_price = 0, taxable = true } = req.body;
   if (!description) return res.status(400).json({ error: 'description is required' });
+  if (Number(quantity) <= 0) return res.status(400).json({ error: 'quantity must be greater than 0' });
+  if (Number(unit_price) < 0) return res.status(400).json({ error: 'unit_price cannot be negative' });
 
   const total = +(quantity * unit_price).toFixed(2);
   const result = db.prepare(`
@@ -318,8 +328,10 @@ router.put('/:id/items/:iid', (req, res) => {
   if (!item) return res.status(404).json({ error: 'Line item not found' });
 
   const { description, quantity, unit_price, taxable } = req.body;
-  const newQty   = quantity    ?? item.quantity;
-  const newPrice = unit_price  ?? item.unit_price;
+  const newQty   = quantity   !== undefined ? Number(quantity)   : item.quantity;
+  const newPrice = unit_price !== undefined ? Number(unit_price) : item.unit_price;
+  if (newQty <= 0)   return res.status(400).json({ error: 'quantity must be greater than 0' });
+  if (newPrice < 0)  return res.status(400).json({ error: 'unit_price cannot be negative' });
   const total    = +(newQty * newPrice).toFixed(2);
 
   db.prepare('UPDATE invoice_items SET description=?, quantity=?, unit_price=?, total=?, taxable=? WHERE id=?')
