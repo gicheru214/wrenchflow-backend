@@ -1,7 +1,7 @@
 {
   "name": "wrenchflow-backend",
   "version": "1.0.0",
-  "description": "Clean backend API for WrenchFlow – Auto Repair Shop Management",
+  "description": "Clean backend API for Gear Docket – Auto Repair Shop Management",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

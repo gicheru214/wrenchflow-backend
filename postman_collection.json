@@ -1,8 +1,8 @@
 {
   "info": {
-    "name": "WrenchFlow API",
+    "name": "Gear Docket API",
     "_postman_id": "wrenchflow-api",
-    "description": "Full WrenchFlow backend test suite",
+    "description": "Full Gear Docket backend test suite",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [

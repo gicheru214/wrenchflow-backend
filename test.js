@@ -1,5 +1,5 @@
 /**
- * Quick smoke test for the WrenchFlow API
+ * Quick smoke test for the Gear Docket API
  * Run: node test.js
  */
 const BASE = 'http://localhost:3099';
@@ -18,7 +18,7 @@ async function req(method, path, body, token) {
 }
 
 async function main() {
-  console.log('🔧 WrenchFlow API Smoke Test\n');
+  console.log('🔧 Gear Docket API Smoke Test\n');
 
   // Health
   const health = await req('GET', '/health');
@@ -148,7 +148,7 @@ async function main() {
   }, jwt);
   console.log('✓ Appointment scheduled:', appt.title, '| Status:', appt.status);
 
-  console.log('\n✅ All tests passed! WrenchFlow API is fully operational.\n');
+  console.log('\n✅ All tests passed! Gear Docket API is fully operational.\n');
 }
 
 main().catch(err => {

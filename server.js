@@ -1,5 +1,5 @@
 /**
- * WrenchFlow Backend – Clean Express + SQLite API
+ * Gear Docket Backend – Clean Express + SQLite API
  *
  * Endpoints summary:
  *   POST   /auth/signup              Create shop + owner (magic link)
@@ -101,7 +101,7 @@ app.use('/admin',        require('./routes/admin'));
 app.get('/health', (req, res) => {
   res.json({
     status: 'ok',
-    service: 'WrenchFlow API',
+    service: 'Gear Docket API',
     version: '1.0.0',
     timestamp: new Date().toISOString(),
   });
@@ -123,7 +123,7 @@ app.use((err, req, res, next) => {
 
 // ─── Start ────────────────────────────────────────────────────────────────────
 app.listen(PORT, () => {
-  console.log(`\n🔧 WrenchFlow API running on http://localhost:${PORT}`);
+  console.log(`\n🔧 Gear Docket API running on http://localhost:${PORT}`);
   console.log(`   Health: http://localhost:${PORT}/health\n`);
 });
 
